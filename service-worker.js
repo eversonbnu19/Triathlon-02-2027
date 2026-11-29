@@ -1,5 +1,5 @@
-const CACHE='tri-penha-v26';
-const ASSETS=['./','./index.html','./styles.css?v=26','./neon-cloud.js?v=26','./fila-v23.js?v=26','./app.js?v=26','./data.js?v=26','./exercise-overrides.js?v=26','./schedule-overrides.js?v=26','./ui-v19.js?v=26','./cycles-v20.js?v=26','./cargas-v21.js?v=26','./sessoes-v23.js?v=26','./relogio-v25.js?v=26','./analise-v26.js?v=26','./manifest.webmanifest?v=26','./icon.svg'];
+const CACHE='tri-penha-v27';
+const ASSETS=['./','./index.html','./styles.css?v=27','./neon-cloud.js?v=27','./fila-v23.js?v=27','./app.js?v=27','./data.js?v=27','./exercise-overrides.js?v=27','./schedule-overrides.js?v=27','./ui-v19.js?v=27','./cycles-v20.js?v=27','./cargas-v21.js?v=27','./sessoes-v23.js?v=27','./relogio-v25.js?v=27','./analise-v26.js?v=27','./manifest.webmanifest?v=27','./icon.svg'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(e.request.method==='GET'&&r.ok){const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy)).catch(()=>{});}return r;}).catch(()=>caches.match(e.request)))});

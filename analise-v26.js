@@ -1,4 +1,4 @@
-// v26 - Mapa e analise dos treinos do relogio (corrida e bike com GPS).
+// v26/v27 - Mapa e analise dos treinos do relogio (corrida e bike com GPS).
 // Le a trilha (tabela atividades_trilha: ponto a cada 3 s com GPS, distancia, altitude, FC e
 // velocidade) e mostra: mapa colorido por ritmo/FC/altitude, resumo, comparacao com o plano,
 // grafico sincronizado com o mapa, parciais, zonas de FC, deriva cardiaca, melhores esforcos e
@@ -361,7 +361,8 @@
     var el = document.getElementById('anMap'); if(!el || !current) return;
     if(map){ try{ map.remove(); }catch(e){} }
     map = L.map(el, {zoomControl: false, attributionControl: true});
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO'}).addTo(map);
+    // Fundo: OpenStreetMap (gratuito, sem chave). A CARTO passou a exigir chave de API.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, className: 'an-tiles', attribution: '© OpenStreetMap'}).addTo(map);
     L.control.zoom({position: 'bottomright'}).addTo(map);
     var gps = pts.filter(function(p){ return p.lat != null && p.lng != null; });
     var line = L.polyline(gps.map(function(p){ return [p.lat, p.lng]; }));
@@ -445,6 +446,7 @@
       '.an-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(11,18,32,.95);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.08)}' +
       '.an-top strong{font-size:.98rem;line-height:1.25}.an-back{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e0f2fe;border-radius:999px;padding:8px 12px;font-weight:900;flex:0 0 auto}' +
       '.an-body{max-width:920px;margin:0 auto;padding:12px 16px 40px}.an-date{color:var(--muted);font-size:.84rem;margin:2px 0 10px;text-transform:capitalize}' +
+      '.an-tiles{filter:invert(1) hue-rotate(200deg) brightness(.85) contrast(.9) saturate(.5)}' +
       '.an-mapwrap{position:relative;margin:0 -16px 14px;}.an-map{height:340px;background:#111827}.an-nomap{padding:24px;color:#94a3b8;text-align:center}' +
       '.an-chips{position:absolute;top:10px;left:12px;z-index:500;display:flex;gap:6px}.an-chip{border:1px solid rgba(255,255,255,.18);background:rgba(11,18,32,.85);color:#cbd5e1;border-radius:999px;padding:6px 10px;font-size:.76rem;font-weight:900}.an-chip.on{background:#38bdf8;color:#04111f;border-color:#38bdf8}' +
       '.an-legend{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 16px 0;font-size:.74rem;color:#94a3b8}.an-legend i{width:22px;height:6px;border-radius:3px;display:inline-block}.an-legend small{width:100%;margin-top:2px}' +
