@@ -106,7 +106,82 @@ async function main() {
   const tipos = {};
   rows.forEach(x => { tipos[x.tipo || '?'] = (tipos[x.tipo || '?'] || 0) + 1; });
   const resumo = Object.keys(tipos).map(t => t + ': ' + tipos[t]).join(', ') || 'nenhuma atividade';
-  await log(true, novas.length, rows.length, 'Últimos ' + DIAS + ' dias no intervals.icu — ' + resumo);
+  const trilhas = await syncTrilhas(rows);
+  await log(true, novas.length, rows.length, 'Últimos ' + DIAS + ' dias no intervals.icu — ' + resumo + trilhas);
+}
+
+// ---------- trilhas (GPS, FC, altitude segundo a segundo) para o mapa e a analise ----------
+const COM_TRILHA = /run|ride|walk|hike/i;
+const MAX_TRILHAS_POR_EXECUCAO = 15;
+
+function stream(list, names) {
+  for (const n of names) {
+    const s = list.find(x => x && x.type === n);
+    if (s && Array.isArray(s.data) && s.data.length) return s;
+  }
+  return null;
+}
+
+// Reduz para um ponto a cada 3 s (ou todos, se a atividade for curta) para caber bem no banco.
+function compactar(list) {
+  const t = stream(list, ['time']);
+  if (!t) return null;
+  const ll = stream(list, ['latlng']);
+  const d = stream(list, ['distance']);
+  const alt = stream(list, ['fixed_altitude', 'altitude', 'enhanced_altitude']);
+  const hr = stream(list, ['heartrate']);
+  const cad = stream(list, ['cadence']);
+  const vel = stream(list, ['velocity_smooth']);
+  const n = t.data.length;
+  const out = { t: [], d: [], lat: [], lng: [], alt: [], hr: [], cad: [], v: [] };
+  const r1 = v => (v === null || v === undefined || !isFinite(v)) ? null : Math.round(v * 10) / 10;
+  const r6 = v => (v === null || v === undefined || !isFinite(v)) ? null : Math.round(v * 1e6) / 1e6;
+  let last = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const ti = t.data[i];
+    if (i !== n - 1 && ti - last < 3) continue;
+    last = ti;
+    out.t.push(ti);
+    out.d.push(d ? r1(d.data[i]) : null);
+    out.lat.push(ll ? r6(ll.data[i]) : null);
+    out.lng.push(ll ? r6(ll.data2 ? ll.data2[i] : null) : null);
+    out.alt.push(alt ? r1(alt.data[i]) : null);
+    out.hr.push(hr ? r1(hr.data[i]) : null);
+    out.cad.push(cad ? r1(cad.data[i]) : null);
+    out.v.push(vel ? Math.round((vel.data[i] || 0) * 100) / 100 : null);
+  }
+  ['d', 'lat', 'lng', 'alt', 'hr', 'cad', 'v'].forEach(k => { if (out[k].every(x => x === null)) delete out[k]; });
+  return out;
+}
+
+async function syncTrilhas(rows) {
+  try {
+    const alvo = rows.filter(r => COM_TRILHA.test(r.tipo || ''));
+    if (!alvo.length) return '';
+    const ja = await neon('atividades_trilha?select=id&device_id=eq.' + DEVICE_ID + '&limit=10000');
+    const tem = new Set((ja || []).map(x => String(x.id)));
+    const faltam = alvo.filter(r => !tem.has(r.id)).slice(0, MAX_TRILHAS_POR_EXECUCAO);
+    let feitas = 0, tiposVistos = new Set(), erros = [];
+    for (const r of faltam) {
+      const resp = await fetch('https://intervals.icu/api/v1/activity/' + encodeURIComponent(r.id) + '/streams.json', {
+        headers: { Authorization: 'Basic ' + Buffer.from('API_KEY:' + KEY).toString('base64'), Accept: 'application/json' }
+      });
+      if (!resp.ok) { erros.push(r.id + ' HTTP ' + resp.status); continue; }
+      const list = await resp.json();
+      if (!Array.isArray(list)) { erros.push(r.id + ' sem séries'); continue; }
+      list.forEach(s => s && s.type && tiposVistos.add(s.type));
+      const pontos = compactar(list);
+      if (!pontos) { erros.push(r.id + ' sem tempo'); continue; }
+      await neon('atividades_trilha', {
+        method: 'POST', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ id: r.id, device_id: DEVICE_ID, tipos: list.map(s => s && s.type).filter(Boolean), pontos })
+      });
+      feitas++;
+    }
+    return ' | trilhas novas: ' + feitas + (tiposVistos.size ? ' (séries: ' + [...tiposVistos].join(', ') + ')' : '') + (erros.length ? ' | erros: ' + erros.join('; ') : '');
+  } catch (e) {
+    return ' | trilhas: falha ' + (e && e.message ? e.message : e);
+  }
 }
 
 main().catch(async e => {
