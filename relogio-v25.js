@@ -1,7 +1,9 @@
-// v25 - Treinos do relogio (Amazfit/Zepp -> intervals.icu -> Neon, tabela atividades_relogio).
-// Corrida, bike, natacao e brick registrados no relogio marcam o checklist sozinhos, na semana
-// da data do treino, com tempo, distancia, ritmo e frequencia cardiaca.
-// Registro feito a mao no app sempre vale mais que o do relogio e nunca e sobrescrito.
+// v25/v26 - Treinos do relogio (Amazfit/Zepp -> intervals.icu -> Neon, tabela atividades_relogio).
+// Corrida, bike, natacao e brick: o relogio manda. Marca o checklist sozinho na semana da data do
+// treino e, se o treino ja foi lancado a mao no mesmo dia, troca tempo/distancia pelos do relogio
+// e mantem RPE, dor no joelho e observacao lancados a mao.
+// Academia (v26): o registro de cargas do app e cruzado com o treino de forca do relogio pela data;
+// a duracao e a FC passam a ser as do relogio.
 (function(){
   if(!window.TRAINING_DATA || !window.TRAINING_DATA.plano25) return;
 
@@ -33,7 +35,8 @@
     if(/swim/.test(t)) return 'natacao';
     if(/ride|bike|cycl/.test(t)) return 'bike';
     if(/run|walk|hike/.test(t)) return /walk|hike/.test(t) ? null : 'corrida';
-    return null; // forca/HIIT ficam com o registro da academia
+    if(/weight|strength|training|workout|hiit|crossfit|functional/.test(t)) return 'forca';
+    return null;
   }
   function weekIndexForDate(iso){
     var idx = -1;
@@ -91,6 +94,13 @@
     return s;
   }
 
+  // Registro lancado a mao para o item (mesmo que hoje esteja combinado com o relogio).
+  function manualOf(t){
+    var s = state.sessions[t.id];
+    if(!s) return null;
+    return s.origem === 'relogio' ? (s.manual || null) : s;
+  }
+
   // Distribui as atividades pelos itens do checklist de cada semana.
   function assign(list){
     var byWeek = {}, extras = [];
@@ -99,19 +109,21 @@
       if(wi < 0){ extras.push(a); return; }
       (byWeek[wi] = byWeek[wi] || []).push(a);
     });
-    var result = {}; // taskId -> {w, task, list}
+    var result = {}, gym = {}; // taskId -> {w, task, list, manual}
     Object.keys(byWeek).forEach(function(wi){
-      var w = data.plano25[wi], tasks = weekTasks(w), pending = byWeek[wi].slice();
-      // Treino ja registrado a mao no mesmo dia e na mesma modalidade: e o mesmo treino, nao conta de novo.
-      pending = pending.filter(function(a){
-        return !tasks.some(function(t){
-          var s = state.sessions[t.id];
-          if(!s || s.origem === 'relogio' || String(s.data_treino).slice(0, 10) !== a.data) return false;
-          return s.modalidade === a.mod || (s.modalidade === 'brick' && (a.mod === 'bike' || a.mod === 'corrida'));
-        });
+      var w = data.plano25[wi], tasks = weekTasks(w);
+      var pending = byWeek[wi].filter(function(a){ return a.mod !== 'forca'; });
+      var gymActs = byWeek[wi].filter(function(a){ return a.mod === 'forca'; });
+      function free(t){ return !result[t.id] && !manualOf(t); }
+      function take(t, items, manual){ result[t.id] = {w: w, task: t, list: items, manual: manual || null}; items.forEach(function(a){ pending.splice(pending.indexOf(a), 1); }); }
+      // 0) O relogio manda: treino lancado a mao no mesmo dia e modalidade recebe os dados do relogio.
+      tasks.forEach(function(t){
+        var m = manualOf(t), tm = taskMod(t.title);
+        if(!m || result[t.id] || tm === 'forca') return;
+        var day = String(m.data_treino || '').slice(0, 10);
+        var items = pending.filter(function(a){ return a.data === day && (a.mod === tm || (tm === 'brick' && (a.mod === 'bike' || a.mod === 'corrida'))); });
+        if(items.length) take(t, items, m);
       });
-      function free(t){ var s = state.sessions[t.id]; return !result[t.id] && !(s && s.origem !== 'relogio'); }
-      function take(t, items){ result[t.id] = {w: w, task: t, list: items}; items.forEach(function(a){ pending.splice(pending.indexOf(a), 1); }); }
       // 1) bike + corrida no mesmo dia = brick
       tasks.filter(function(t){ return taskMod(t.title) === 'brick' && free(t); }).forEach(function(t){
         var dates = {};
@@ -127,27 +139,124 @@
         if(!t) t = tasks.filter(function(c){ return taskMod(c.title) === 'brick' && free(c) && (a.mod === 'bike' || /longao/.test(norm(c.title))); })[0];
         if(t) take(t, [a]); else extras.push(a);
       });
+      // 4) academia: o treino de forca do relogio vai para o item de academia da semana
+      var gymTasks = tasks.filter(function(t){ return taskMod(t.title) === 'forca'; });
+      gymActs.forEach(function(a){
+        var t = gymTasks.filter(function(c){ return gymDates(c).indexOf(a.data) >= 0; })[0] || gymTasks[0];
+        if(!t){ extras.push(a); return; }
+        (gym[t.id] = gym[t.id] || {w: w, task: t, list: [], manual: manualOf(t)}).list.push(a);
+      });
     });
-    return {tasks: result, extras: extras};
+    return {tasks: result, gym: gym, extras: extras};
+  }
+
+  // ---------- academia x relogio ----------
+  function gymLetters(title){
+    var t = norm(title);
+    if(/a\s*\/\s*b/.test(t)) return ['A', 'B'];
+    if(/academia a\b/.test(t)) return ['A'];
+    if(/academia b\b/.test(t)) return ['B'];
+    return ['C'];
+  }
+  function localDay(iso){ var d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  // Letras de academia com cargas lancadas no app, por data (historico de exercicios).
+  function lettersByDate(){
+    var out = {};
+    var h = state.exerciseHistory || {};
+    Object.keys(h).forEach(function(k){
+      (h[k] || []).forEach(function(r){
+        if(!r || !r.treino_tipo) return;
+        var d = (r.dados_json && r.dados_json.data_treino) || localDay(r.created_at);
+        if(!d) return;
+        var set = out[d] = out[d] || {};
+        set[r.treino_tipo] = (set[r.treino_tipo] || 0) + 1;
+      });
+    });
+    return out;
+  }
+  function gymDates(t){
+    var m = manualOf(t);
+    if(!m) return [];
+    var p = m.dados_json && m.dados_json.partes;
+    if(p) return Object.keys(p).map(function(k){ return String(p[k].data).slice(0, 10); });
+    return [String(m.data_treino || '').slice(0, 10)];
+  }
+
+  function gymSession(it, byDate){
+    var task = it.task, w = it.w, m = it.manual, letters = gymLetters(task.title);
+    var appParts = (m && m.dados_json && m.dados_json.partes) || {};
+    var partes = {};
+    Object.keys(appParts).forEach(function(l){ partes[l] = Object.assign({}, appParts[l]); });
+    // Datas com treino: do app e do relogio
+    var acts = it.list.slice().sort(function(a, b){ return a.data.localeCompare(b.data); });
+    acts.forEach(function(a){
+      // letras feitas neste dia: partes do app com esta data + cargas lancadas no dia
+      var ls = Object.keys(partes).filter(function(l){ return String(partes[l].data).slice(0, 10) === a.data; });
+      Object.keys(byDate[a.data] || {}).forEach(function(l){ if(letters.indexOf(l) >= 0 && ls.indexOf(l) < 0 && !partes[l]) ls.push(l); });
+      var semCarga = false;
+      if(!ls.length){
+        var l = letters.filter(function(x){ return !partes[x]; })[0];
+        if(!l) return;
+        ls = [l]; semCarga = true;
+      }
+      ls.forEach(function(l){
+        var p = partes[l] = partes[l] || {data: a.data};
+        p.data = a.data;
+        p.min = Math.round(a.min / ls.length);
+        p.fc = a.fc; p.fc_max = a.fcMax; p.relogio = a.id;
+        if(semCarga) p.semCarga = true;
+        if(byDate[a.data] && byDate[a.data][l]) p.exercicios = p.exercicios || byDate[a.data][l];
+      });
+    });
+    var keys = Object.keys(partes);
+    var total = keys.reduce(function(n, k){ return n + (Number(partes[k].min) || 0); }, 0);
+    var lastDate = keys.map(function(k){ return partes[k].data; }).sort().pop();
+    var base = m ? JSON.parse(JSON.stringify(m)) : {semana: w['Sem'], tarefa_id: task.id, treino: task.title, modalidade: 'forca', rpe: null, dor_joelho: null, observacoes: ''};
+    base.dados_json = Object.assign({}, base.dados_json || {}, {partes: partes, relogio: relogioInfo(acts)});
+    base.duracao_min = total;
+    base.data_treino = lastDate || base.data_treino;
+    base.origem = 'relogio';
+    base.manual = m || null;
+    base.savedAt = '';
+    base.semana = w['Sem']; base.tarefa_id = task.id; base.treino = task.title; base.modalidade = 'forca';
+    var done = letters.every(function(l){ return !!partes[l]; });
+    return {session: base, done: done};
   }
 
   var lastExtras = [];
   function apply(){
     if(!acts) return;
-    var r = assign(cleanActs(acts)), changed = false;
-    // Remove marcacoes antigas do relogio que nao valem mais.
+    var r = assign(cleanActs(acts)), changed = false, byDate = lettersByDate();
+    var want = {};
+    Object.keys(r.tasks).forEach(function(id){
+      var it = r.tasks[id], s = sessionFor(it.task, it.w, it.list);
+      if(it.manual){
+        // O relogio manda no tempo e na distancia; o que so voce sabe continua valendo.
+        s.rpe = it.manual.rpe != null ? it.manual.rpe : null;
+        s.dor_joelho = it.manual.dor_joelho != null ? it.manual.dor_joelho : null;
+        s.observacoes = it.manual.observacoes || '';
+        s.manual = it.manual;
+      }
+      want[id] = {session: s, done: true};
+    });
+    Object.keys(r.gym).forEach(function(id){ want[id] = gymSession(r.gym[id], byDate); });
+    // Marcacoes antigas do relogio que nao valem mais: volta o registro manual, se houver.
     Object.keys(state.sessions).forEach(function(id){
       var s = state.sessions[id];
-      if(s && s.origem === 'relogio' && !r.tasks[id]){ delete state.sessions[id]; state.done[id] = false; changed = true; }
+      if(!s || s.origem !== 'relogio' || want[id]) return;
+      if(s.manual){ state.sessions[id] = s.manual; state.done[id] = true; }
+      else { delete state.sessions[id]; state.done[id] = false; }
+      changed = true;
     });
-    Object.keys(r.tasks).forEach(function(id){
-      var it = r.tasks[id], s = sessionFor(it.task, it.w, it.list), cur = state.sessions[id];
-      if(cur && cur.origem === 'relogio' && JSON.stringify(cur) === JSON.stringify(s)) return;
-      state.sessions[id] = s; state.done[id] = true; changed = true;
+    Object.keys(want).forEach(function(id){
+      var s = want[id].session, cur = state.sessions[id];
+      if(cur && cur.origem === 'relogio' && JSON.stringify(cur) === JSON.stringify(s) && !!state.done[id] === want[id].done) return;
+      state.sessions[id] = s; state.done[id] = want[id].done; changed = true;
     });
     lastExtras = r.extras;
     if(changed){ save(); try{ renderChecklist(); renderDashboard(); }catch(e){} }
-    else renderStatus();
+    else { try{ renderStatus(); decorateWatch(); }catch(e){} }
+    try{ window.dispatchEvent(new CustomEvent('tri-relogio-aplicado')); }catch(e){}
   }
 
   async function load(){
@@ -188,8 +297,16 @@
       if(!strong || strong.getAttribute('data-relogio')) return;
       var fcs = ((s.dados_json && s.dados_json.relogio) || []).map(function(r){ return Number(r.fc_media); }).filter(function(v){ return v > 0; });
       var fc = fcs.length ? ' • FC ' + Math.round(fcs.reduce(function(a, b){ return a + b; }, 0) / fcs.length) + ' bpm' : '';
-      strong.textContent = strong.textContent.replace(/^Feito/, '⌚ Feito') + fc;
+      strong.textContent = strong.textContent.replace(/^(Feito|Em andamento)/, '⌚ $1') + fc;
       strong.setAttribute('data-relogio', '1');
+      var p = s.dados_json && s.dados_json.partes;
+      var sem = p ? Object.keys(p).filter(function(l){ return p[l].semCarga; }) : [];
+      if(sem.length){
+        var small = document.createElement('small');
+        small.className = 'sess-pend';
+        small.textContent = 'Treino ' + sem.join(', ') + ' veio do relógio sem cargas: toque em "Fazer treino ' + sem[0] + '" para lançar os pesos.';
+        strong.parentNode.appendChild(small);
+      }
     });
   }
 
@@ -222,7 +339,7 @@
   renderChecklist = function(){ var r = orig.apply(this, arguments); try{ renderStatus(); decorateWatch(); }catch(e){} return r; };
 
   addStyles();
-  window.TRI_RELOGIO = {reload: load};
+  window.TRI_RELOGIO = {reload: load, rows: function(){ return acts || []; }, mod: actMod};
   var tries = 0;
   (function wait(){
     if(client() || tries > 20){ setTimeout(load, 1500); return; }
