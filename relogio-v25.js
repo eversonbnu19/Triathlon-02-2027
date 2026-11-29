@@ -44,10 +44,17 @@
   }
   function weekday(iso){ return DAYS[new Date(String(iso).slice(0, 10) + 'T12:00:00').getDay()]; }
 
+  // Tempo do treino: o "tempo em movimento" do Zepp as vezes sai muito baixo (pedal de 48 min
+  // com 14 min em movimento). Abaixo de metade do tempo total, vale o tempo total.
+  function minutes(r){
+    var mov = Number(r.tempo_movimento_s) || 0, tot = Number(r.duracao_s) || 0;
+    return (mov && (!tot || mov >= tot * 0.5) ? mov : (tot || mov)) / 60;
+  }
+
   function cleanActs(rows){
     var list = (rows || []).map(function(r){
       return {id: String(r.id), data: String(r.data_treino || '').slice(0, 10), inicio: r.inicio || r.data_treino, tipo: r.tipo, mod: actMod(r.tipo),
-        min: (Number(r.tempo_movimento_s) || Number(r.duracao_s) || 0) / 60, km: (Number(r.distancia_m) || 0) / 1000,
+        min: minutes(r), km: (Number(r.distancia_m) || 0) / 1000,
         fc: r.fc_media != null ? Number(r.fc_media) : null, fcMax: r.fc_max != null ? Number(r.fc_max) : null, nome: r.nome || ''};
     }).filter(function(a){ return a.mod && a.data && a.min > 0 && !state.relogioIgnorados[a.id]; })
       .sort(function(a, b){ return String(a.inicio).localeCompare(String(b.inicio)); });
