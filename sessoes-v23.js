@@ -1,4 +1,6 @@
 // v23 - Registro do treino real (corrida, bike, natacao, brick, forca).
+// v24 - Academia: o item do checklist abre o treino (A/B/C) e e marcado sozinho ao concluir.
+//       Treino A/B: cada parte fica registrada com a data em que foi feita; o item fecha com as duas.
 // Cada treino do checklist ganha "Registrar treino": tempo, distancia, RPE, dor no joelho e observacao.
 // Mostra feito x planejado na aba Hoje e no Dashboard. Grava na tabela sessoes_registros;
 // sem confirmacao da nuvem, o registro vai para a fila de envio (fila-v23.js).
@@ -6,7 +8,7 @@
   if(!window.TRAINING_DATA || !window.TRAINING_DATA.plano25) return;
 
   var TABLE = 'sessoes_registros';
-  var VERSION_LABEL = 'v23';
+  var VERSION_LABEL = 'v24';
   var MOD = {
     corrida:{label:'Corrida', icon:'🏃'},
     bike:{label:'Bike', icon:'🚴'},
@@ -23,7 +25,7 @@
   if(!state.sessions) state.sessions = {};
 
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-  function norm(v){ return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function norm(v){ return String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
   function fmt(n, d){ return Number(n).toLocaleString('pt-BR', {maximumFractionDigits: d == null ? 1 : d}); }
   function todayISO(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function fmtDay(iso){ if(!iso) return ''; var p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; }
@@ -76,10 +78,98 @@
     return '';
   }
 
+  // ---------- academia (v24) ----------
+  // Quais treinos (A, B, C) cada item de academia do checklist pede.
+  function gymLetters(title){
+    var t = norm(title);
+    if(!/academia|forca|ativacao|manutencao|core/.test(t)) return null;
+    if(/a\s*\/\s*b/.test(t)) return ['A', 'B'];
+    if(/academia a\b/.test(t)) return ['A'];
+    if(/academia b\b/.test(t)) return ['B'];
+    return ['C'];
+  }
+  function partsOf(s){ return (s && s.dados_json && s.dados_json.partes && typeof s.dados_json.partes === 'object') ? s.dados_json.partes : null; }
+  // Item de academia completo: todas as partes pedidas feitas (registro antigo sem partes conta como feito).
+  function gymComplete(title, s){
+    if(!s) return false;
+    var p = partsOf(s), letters = gymLetters(title);
+    if(!p || !letters) return true;
+    return letters.every(function(l){ return !!p[l]; });
+  }
+  function weekIndexForDate(iso){
+    var idx = 0;
+    data.plano25.forEach(function(w, i){ if(String(w['Início']) <= String(iso).slice(0, 10)) idx = i; });
+    return idx;
+  }
+  function gymTaskIn(weekIdx, letter){
+    var w = data.plano25[weekIdx];
+    if(!w) return null;
+    var gymTasks = weekTasks(w).filter(function(t){ return gymLetters(t.title); });
+    if(!gymTasks.length) return null;
+    // Prefere o item que pede essa letra e ainda nao a tem registrada.
+    var pick = gymTasks.filter(function(t){ var p = partsOf(state.sessions[t.id]); return gymLetters(t.title).indexOf(letter) >= 0 && !(p && p[letter]); })[0]
+      || gymTasks.filter(function(t){ return gymLetters(t.title).indexOf(letter) >= 0; })[0]
+      || gymTasks[0];
+    return {weekIdx: weekIdx, week: w, task: pick};
+  }
+  var gymCtx = null; // item do checklist que abriu o treino
+  function resolveTarget(letter, dateIso){
+    if(gymCtx && gymCtx.letter === letter){
+      var w = data.plano25[gymCtx.weekIdx], list = w ? weekTasks(w) : [];
+      for(var i = 0; i < list.length; i++) if(list[i].id === gymCtx.taskId) return {weekIdx: gymCtx.weekIdx, week: w, task: list[i]};
+    }
+    return gymTaskIn(weekIndexForDate(dateIso || todayISO()), letter);
+  }
+  function partsStatus(title, s){
+    var letters = gymLetters(title) || [], p = partsOf(s) || {};
+    if(letters.length < 2) return '';
+    var miss = letters.filter(function(l){ return !p[l]; });
+    var done = letters.filter(function(l){ return p[l]; });
+    if(!done.length || !miss.length) return '';
+    return done.map(function(l){ return l + ' feito em ' + fmtDay(p[l].data); }).join(', ') + ' • falta ' + miss.join(', ');
+  }
+
+  async function recordGym(letter, info){
+    var t = resolveTarget(letter, info.date);
+    gymCtx = null;
+    if(!t) return null;
+    var task = t.task, prev = state.sessions[task.id];
+    var partes = Object.assign({}, partsOf(prev) || {});
+    var planMin = (String(task.title).match(/(\d+)\s*(?:-\s*\d+\s*)?min/) || [])[1];
+    var letters = gymLetters(task.title) || [letter];
+    var min = (info.elapsed >= 10 && info.elapsed <= 180) ? info.elapsed : Math.round((Number(planMin) || 50) / letters.length);
+    partes[letter] = {data: info.date, min: min, exercicios: info.exercicios, rpe: info.rpe, joelho: info.knee};
+    var keys = Object.keys(partes);
+    var total = keys.reduce(function(n, k){ return n + (Number(partes[k].min) || 0); }, 0);
+    var lastDate = keys.map(function(k){ return partes[k].data; }).sort().pop();
+    var knees = keys.map(function(k){ return partes[k].joelho; }).filter(function(v){ return v != null; });
+    var s = {
+      semana: t.week['Sem'], tarefa_id: task.id, treino: task.title, modalidade: 'forca',
+      data_treino: lastDate, duracao_min: total, distancia_km: null,
+      rpe: info.rpe != null ? info.rpe : (prev ? prev.rpe : null),
+      dor_joelho: knees.length ? Math.max.apply(null, knees) : null,
+      observacoes: prev ? prev.observacoes || '' : '',
+      dados_json: {partes: partes}, savedAt: new Date().toISOString()
+    };
+    state.sessions[task.id] = s;
+    var complete = gymComplete(task.title, s);
+    state.done[task.id] = complete;
+    save();
+    try{ renderChecklist(); renderDashboard(); }catch(e){}
+    await send(s);
+    try{ renderChecklist(); }catch(e){}
+    var miss = letters.filter(function(l){ return !partes[l]; });
+    var where = 'Semana ' + t.week['Sem'] + ' • ' + task.title;
+    return {semana: t.week['Sem'], message: complete ? 'Marcado no checklist: ' + where + ' ✓' : 'Treino ' + letter + ' registrado em ' + where + '. Falta ' + miss.join(', ') + ' para fechar o item.'};
+  }
+
   function summary(s){
     var parts = [];
     var x = s.dados_json || {};
-    if(s.modalidade === 'brick'){
+    if(partsOf(s)){
+      var p = partsOf(s);
+      Object.keys(p).sort().forEach(function(l){ parts.push(l + ' ' + fmtDay(p[l].data) + ' (' + fmtMin(p[l].min) + ')'); });
+    }else if(s.modalidade === 'brick'){
       if(x.bike_min) parts.push('bike ' + fmtMin(x.bike_min) + (x.bike_km ? ' (' + fmt(x.bike_km, 1) + ' km)' : ''));
       if(x.corrida_min) parts.push('corrida ' + fmtMin(x.corrida_min) + (x.corrida_km ? ' (' + fmt(x.corrida_km, 2) + ' km, ' + pace('corrida', x.corrida_min, x.corrida_km) + ')' : ''));
     }else{
@@ -161,7 +251,7 @@
         if(inQueue(id)) return; // o que esta na fila e mais novo que a nuvem
         if(local && String(local.savedAt) > String(s.savedAt)) return;
         if(s.removido){ if(local){ delete state.sessions[id]; changed = true; } return; }
-        state.sessions[id] = s; state.done[id] = true; changed = true;
+        state.sessions[id] = s; state.done[id] = gymComplete(s.treino, s); changed = true;
       });
       if(changed){ save(); renderAll(); }
     }catch(e){
@@ -247,12 +337,25 @@
 
   function boxHtml(task){
     var mod = modality(task.title), s = state.sessions[task.id];
+    var letters = gymLetters(task.title);
     var html = '';
     if(s){
       var pend = inQueue(task.id);
-      html += '<div class="sess-done"><span class="sess-ico">' + (MOD[s.modalidade] || MOD.outro).icon + '</span><div><strong>Feito' + (s.data_treino ? ' em ' + fmtDay(s.data_treino) : '') + ': ' + (esc(summary(s)) || 'registrado') + '</strong>' +
+      var partial = letters && !gymComplete(task.title, s);
+      var head = partial ? 'Em andamento' : ('Feito' + (s.data_treino ? ' em ' + fmtDay(s.data_treino) : ''));
+      var st = partial ? partsStatus(task.title, s) : '';
+      html += '<div class="sess-done' + (partial ? ' partial' : '') + '"><span class="sess-ico">' + (MOD[s.modalidade] || MOD.outro).icon + '</span><div><strong>' + head + ': ' + (esc(summary(s)) || 'registrado') + '</strong>' +
+        (st ? '<small class="sess-pend">' + esc(st) + '</small>' : '') +
         (s.observacoes ? '<small>' + esc(s.observacoes) + '</small>' : '') +
         (pend ? '<small class="sess-pend">guardado no celular, aguardando envio</small>' : '') + '</div></div>';
+    }
+    if(letters){
+      // v24: academia se registra na propria tela do treino; ao concluir, este item e marcado sozinho.
+      var p = partsOf(s) || {};
+      html += '<div class="sess-buttons">' + letters.map(function(l){
+        return '<button type="button" class="sess-open' + (p[l] ? ' did' : '') + '" data-gym-start="' + task.id + '|' + l + '">' + (p[l] ? '✓ Treino ' + l + ' • refazer' : 'Fazer treino ' + l) + '</button>';
+      }).join('') + (s ? '<button type="button" class="sess-link" data-sess-del="' + task.id + '">apagar</button>' : '') + '</div>';
+      return html;
     }
     if(openId === task.id) html += formHtml(task, mod);
     else html += '<div class="sess-buttons">' +
@@ -260,6 +363,44 @@
       (s ? '<button type="button" class="sess-link" data-sess-del="' + task.id + '">apagar</button>' : '') + '</div>';
     return html;
   }
+
+  function startGym(taskId, letter){
+    gymCtx = {weekIdx: selectedWeek, taskId: taskId, letter: letter};
+    var tab = document.querySelector('.tab[data-view="modalidades"]');
+    if(tab) tab.click();
+    if(window.TRI_GYM_OPEN){ window.TRI_GYM_OPEN(letter); gymCtx = {weekIdx: selectedWeek, taskId: taskId, letter: letter}; }
+    try{ window.scrollTo({top: 0, behavior: 'smooth'}); }catch(e){}
+  }
+  var lastGymWeek = null;
+  function goToday(){
+    gymCtx = null;
+    if(lastGymWeek != null && lastGymWeek !== selectedWeek){
+      selectedWeek = lastGymWeek;
+      try{ weekSelect.value = lastGymWeek; }catch(e){}
+      renderAll();
+    }
+    var tab = document.querySelector('.tab[data-view="hoje"]');
+    if(tab) tab.click();
+    if(window.renderModalidades) window.renderModalidades();
+    try{ window.scrollTo({top: 0, behavior: 'smooth'}); }catch(e){}
+  }
+  window.TRI_GYM = {
+    target: function(letter, dateIso){
+      var t = resolveTarget(letter, dateIso);
+      if(!t) return null;
+      var sess = state.sessions[t.task.id], p = partsOf(sess) || {};
+      var status = p[letter] ? 'Treino ' + letter + ' já registrado em ' + fmtDay(p[letter].data) + ': será substituído.' : partsStatus(t.task.title, sess);
+      return {semana: t.week['Sem'], day: t.task.day, title: t.task.title, status: status};
+    },
+    record: async function(letter, info){
+      var t = resolveTarget(letter, info.date);
+      var r = await recordGym(letter, info);
+      if(r && t) lastGymWeek = t.weekIdx;
+      return r;
+    },
+    clearContext: function(){ gymCtx = null; },
+    goToday: goToday
+  };
 
   function currentWeek(){ return data.plano25[selectedWeek]; }
   function taskById(id){
@@ -440,8 +581,9 @@
   }
 
   document.addEventListener('click', function(e){
-    var t = e.target.closest ? e.target.closest('[data-sess-open],[data-sess-cancel],[data-sess-save],[data-sess-del]') : null;
+    var t = e.target.closest ? e.target.closest('[data-sess-open],[data-sess-cancel],[data-sess-save],[data-sess-del],[data-gym-start]') : null;
     if(!t) return;
+    if(t.hasAttribute('data-gym-start')){ var gs = t.getAttribute('data-gym-start').split('|'); startGym(gs[0], gs[1]); return; }
     if(t.hasAttribute('data-sess-open')){ openId = t.getAttribute('data-sess-open'); delete formMsg[openId]; renderChecklist(); return; }
     if(t.hasAttribute('data-sess-cancel')){ var id = t.getAttribute('data-sess-cancel'); delete drafts[id]; delete formMsg[id]; openId = null; renderChecklist(); return; }
     if(t.hasAttribute('data-sess-save')){ saveSession(t.getAttribute('data-sess-save')); return; }
@@ -471,6 +613,8 @@
       '.sess-link{border:0;background:transparent;color:#94a3b8;font-weight:800;font-size:.84rem;padding:6px 2px}' +
       '.sess-done{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;padding:10px 12px;border-radius:14px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.22)}' +
       '.sess-done strong{display:block;color:#bbf7d0;font-size:.9rem;line-height:1.35}.sess-done small{display:block;color:#cbd5e1;margin-top:3px;line-height:1.35}' +
+      '.sess-done.partial{background:rgba(251,191,36,.07);border-color:rgba(251,191,36,.25)}.sess-done.partial strong{color:#fde68a}' +
+      '.sess-open.did{border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.1);color:#bbf7d0}' +
       '.sess-done small.sess-pend{color:#fde68a;font-weight:800}.sess-ico{font-size:1.2rem;line-height:1.2}' +
       '.sess-form{display:grid;gap:10px;padding:12px;border-radius:16px;background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.18)}' +
       '.sess-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}' +

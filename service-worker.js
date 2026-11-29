@@ -1,5 +1,5 @@
-const CACHE='tri-penha-v23';
-const ASSETS=['./','./index.html','./styles.css?v=23','./neon-cloud.js?v=23','./fila-v23.js?v=23','./app.js?v=23','./data.js?v=23','./exercise-overrides.js?v=23','./schedule-overrides.js?v=23','./ui-v19.js?v=23','./cycles-v20.js?v=23','./cargas-v21.js?v=23','./sessoes-v23.js?v=23','./manifest.webmanifest?v=23','./icon.svg'];
+const CACHE='tri-penha-v24';
+const ASSETS=['./','./index.html','./styles.css?v=24','./neon-cloud.js?v=24','./fila-v23.js?v=24','./app.js?v=24','./data.js?v=24','./exercise-overrides.js?v=24','./schedule-overrides.js?v=24','./ui-v19.js?v=24','./cycles-v20.js?v=24','./cargas-v21.js?v=24','./sessoes-v23.js?v=24','./manifest.webmanifest?v=24','./icon.svg'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(e.request.method==='GET'&&r.ok){const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy)).catch(()=>{});}return r;}).catch(()=>caches.match(e.request)))});

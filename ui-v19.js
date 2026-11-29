@@ -1,10 +1,12 @@
-// v19 (ajustado na v23: fila de envio offline) - Limpa campos do treino atual sem apagar o peso anterior.
+// v19 (ajustado na v23: fila de envio offline; v24: treino e checklist numa tela so) - Limpa campos do treino atual sem apagar o peso anterior.
+// v24: ao concluir, o treino e marcado sozinho no checklist da semana (sessoes-v23.js / TRI_GYM).
 // Carrega historico do Supabase e preserva a referencia do ultimo treino por exercicio.
 (function(){
   if(!window.TRAINING_DATA || !window.TRAINING_DATA.academia) return;
 
   var TABLE = 'exercicios_registros';
-  var VERSION_LABEL = 'v19';
+  var VERSION_LABEL = 'v24';
+  var startedAt = {}; // hora em que cada treino foi aberto, para medir a duracao
   var CFG = {
     A:{title:'Academia A',subtitle:'Pernas, joelho e quadril',desc:'Base para proteger joelho, melhorar corrida e sustentar o triathlon.',match:'A -',icon:'🏋️'},
     B:{title:'Academia B',subtitle:'Natação, costas e ombro',desc:'Costas, ombro, escápulas e core para melhorar a braçada.',match:'B -',icon:'🏊'},
@@ -15,9 +17,18 @@
   if(!state.gymDone) state.gymDone = {};
   if(!state.exerciseHistory) state.exerciseHistory = {};
 
-  function normalize(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');}
+  function normalize(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');}
   function rows(letter){return data.academia.filter(function(r){return String(r['Treino']||'').indexOf(CFG[letter].match)>=0;});}
   function week(){try{return data.plano25[selectedWeek]['Sem'];}catch(e){return null;}}
+  function todayISO(){var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function gym(){return window.TRI_GYM || null;}
+  // Para qual treino do checklist este treino vai contar (semana e item).
+  function targetLine(letter, dateIso){
+    var g=gym(); if(!g) return '';
+    var t=g.target(letter, dateIso);
+    if(!t) return 'Sem treino de academia no checklist desta semana. O treino fica registrado só no histórico de cargas.';
+    return 'Vai marcar no checklist: <strong>Semana '+t.semana+' • '+t.day+' • '+t.title+'</strong>'+(t.status?' <span class="gym-target-status">'+t.status+'</span>':'');
+  }
   function draft(key){return state.exerciseWeights[key] || {peso:'',series:'',reps:'',obs:''};}
   function setDraft(key,field,value){if(!state.exerciseWeights[key]) state.exerciseWeights[key]={}; state.exerciseWeights[key][field]=value; state.exerciseWeights[key].updatedAt=new Date().toISOString(); save();}
   function strip(html){var div=document.createElement('div'); div.innerHTML=String(html||''); return (div.textContent||div.innerText||'').replace('Ver referencia','').replace('Buscar video','').trim();}
@@ -117,7 +128,8 @@
 
   function home(){
     var el=document.getElementById('modalidadeList'); if(!el) return;
-    el.innerHTML='<section class="v9-training-shell"><div class="v9-head card"><p class="eyebrow">Treinos de academia</p><h2>Escolha o treino</h2><p class="muted">v19: campos em branco após envio, mantendo peso anterior.</p></div><div class="training-home-grid">'+
+    if(gym()) gym().clearContext();
+    el.innerHTML='<section class="v9-training-shell"><div class="v9-head card"><p class="eyebrow">Treinos de academia</p><h2>Escolha o treino</h2><p class="muted">Ao concluir, o treino é marcado sozinho no checklist da semana, com a data em que você treinou.</p></div><div class="training-home-grid">'+
       ['A','B','C'].map(function(l){var c=CFG[l]; return '<button type="button" class="training-home-card" data-open-v19="'+l+'"><div class="home-icon">'+c.icon+'</div><div><strong>'+c.title+'</strong><span>'+c.subtitle+'</span><small>'+rows(l).length+' exercícios</small></div></button>';}).join('')+
       '</div></section>';
   }
@@ -125,12 +137,37 @@
   function detail(letter){
     var el=document.getElementById('modalidadeList'); if(!el) return;
     var c=CFG[letter]; var list=rows(letter);
-    el.innerHTML='<section class="v9-training-shell"><button class="back-training" type="button" data-back-v19="1">← Voltar aos treinos</button><div class="card workout-hero"><div class="home-icon large">'+c.icon+'</div><div><p class="eyebrow">'+c.title+'</p><h2>'+c.subtitle+'</h2><p class="muted">'+c.desc+'</p></div></div><div class="exercise-list">'+list.map(function(r){return card(r,letter);}).join('')+'</div><div class="card workout-complete-box"><h2>Finalizar treino</h2><p class="muted">Ao concluir, o lançamento atual será limpo. O peso anterior continuará visível como referência.</p><button type="button" class="primary" data-complete-v19="'+letter+'">Concluir treino e enviar</button><div class="exercise-save-status"></div></div></section>';
+    startedAt[letter]=Date.now();
+    var today=todayISO();
+    el.innerHTML='<section class="v9-training-shell"><button class="back-training" type="button" data-back-v19="1">← Voltar aos treinos</button><div class="card workout-hero"><div class="home-icon large">'+c.icon+'</div><div><p class="eyebrow">'+c.title+'</p><h2>'+c.subtitle+'</h2><p class="muted">'+c.desc+'</p></div></div>'+
+      '<div class="gym-target card" data-gym-target="'+letter+'">'+targetLine(letter, today)+'</div>'+
+      '<div class="exercise-list">'+list.map(function(r){return card(r,letter);}).join('')+'</div>'+
+      '<div class="card workout-complete-box"><h2>Finalizar treino</h2>'+
+        '<p class="muted">Ao concluir, as cargas vão para o histórico e o treino é marcado no checklist. Treinou em outro dia? Ajuste a data.</p>'+
+        '<div class="gym-finish-grid">'+
+          '<label>Data do treino<input type="date" value="'+today+'" max="'+today+'" data-gym-date="'+letter+'"></label>'+
+          '<label>RPE 1-10<input type="text" inputmode="decimal" placeholder="opcional" data-gym-rpe="'+letter+'"></label>'+
+          '<label>Dor joelho 0-10<input type="text" inputmode="decimal" placeholder="opcional" data-gym-knee="'+letter+'"></label>'+
+        '</div>'+
+        '<button type="button" class="primary" data-complete-v19="'+letter+'">Concluir treino e enviar</button><div class="exercise-save-status"></div></div></section>';
+  }
+
+  function finishStyles(){
+    if(document.getElementById('gym-v24-styles')) return;
+    var st=document.createElement('style'); st.id='gym-v24-styles';
+    st.textContent='.gym-target{margin:0 0 14px;padding:12px 14px;font-size:.88rem;line-height:1.4;border:1px solid rgba(56,189,248,.25);background:rgba(56,189,248,.07)}'+
+      '.gym-target strong{color:#e0f2fe}.gym-target-status{display:block;margin-top:4px;color:#fde68a;font-weight:800}'+
+      '.gym-finish-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:12px 0}'+
+      '.gym-finish-grid label{font-size:.8rem;font-weight:800;color:#dbeafe}.gym-finish-grid input{width:100%;padding:10px;border-radius:12px}'+
+      '.gym-go-today{margin-top:10px;border:1px solid rgba(52,211,153,.35);background:rgba(52,211,153,.12);color:#bbf7d0;border-radius:12px;padding:10px 14px;font-weight:900}'+
+      '@media(max-width:520px){.gym-finish-grid{grid-template-columns:1fr 1fr}.gym-finish-grid label:first-child{grid-column:1/-1}}';
+    document.head.appendChild(st);
   }
 
   function payload(row,letter){
     var key=normalize(row['Exercício']||''); var d=draft(key);
-    return {device_id:CLOUD_DEVICE_ID,semana:week(),treino_tipo:letter,exercicio:row['Exercício']||'',exercicio_key:key,peso_kg:n(d.peso),series:d.series===''?null:Number(d.series),repeticoes:d.reps===''?null:Number(d.reps),observacoes:d.obs||null,dados_json:{treino:row['Treino']||'',series_planejadas:row['Séries x reps']||'',intensidade:row['Intensidade']||'',feito:!!state.gymDone['gym-v19-'+letter+'-'+key],app_version:VERSION_LABEL}};
+    var t=gym()?gym().target(letter, currentDate(letter)):null;
+    return {device_id:CLOUD_DEVICE_ID,semana:t?t.semana:week(),treino_tipo:letter,exercicio:row['Exercício']||'',exercicio_key:key,peso_kg:n(d.peso),series:d.series===''?null:Number(d.series),repeticoes:d.reps===''?null:Number(d.reps),observacoes:d.obs||null,dados_json:{treino:row['Treino']||'',series_planejadas:row['Séries x reps']||'',intensidade:row['Intensidade']||'',feito:!!state.gymDone['gym-v19-'+letter+'-'+key],app_version:VERSION_LABEL}};
   }
 
   function addToHistory(savedRows){
@@ -164,9 +201,26 @@
     });
   }
 
+  function currentDate(letter){
+    var el=document.querySelector('[data-gym-date="'+letter+'"]');
+    var v=el && el.value ? el.value : todayISO();
+    return v > todayISO() ? todayISO() : v;
+  }
+  function numField(sel,min,max){
+    var el=document.querySelector(sel); if(!el) return {v:null};
+    var raw=String(el.value||'').trim().replace(',','.'); if(!raw) return {v:null};
+    var x=Number(raw); if(!isFinite(x)||x<min||x>max) return {error:true};
+    return {v:x};
+  }
+
   async function complete(letter,btn){
     var box=btn.parentElement.querySelector('.exercise-save-status');
+    var rpe=numField('[data-gym-rpe="'+letter+'"]',1,10), knee=numField('[data-gym-knee="'+letter+'"]',0,10);
+    if(rpe.error||knee.error){box.textContent=rpe.error?'RPE deve ficar entre 1 e 10.':'Dor no joelho deve ficar entre 0 e 10.'; box.className='exercise-save-status warn visible'; return;}
+    var dateIso=currentDate(letter);
     var dataRows=rows(letter).map(function(r){return payload(r,letter);}).filter(function(p){return p.peso_kg!==null||p.series!==null||p.repeticoes!==null||p.observacoes||p.dados_json.feito;});
+    // Treino de outro dia: as cargas entram no historico com a data em que foi feito.
+    dataRows.forEach(function(r){ r.dados_json.data_treino=dateIso; if(dateIso!==todayISO()) r.created_at=new Date(dateIso+'T12:00:00').toISOString(); });
     if(!dataRows.length){box.textContent='Preencha ou marque pelo menos um exercício antes de concluir.'; box.className='exercise-save-status warn visible'; return;}
     btn.disabled=true; btn.textContent='Enviando...'; box.textContent='Salvando treino...'; box.className='exercise-save-status visible';
     var sentOk=false;
@@ -178,9 +232,9 @@
         sentOk=true;
       }
     }catch(e){ sentOk=false; }
+    var cloudMsg;
     if(sentOk){
-      clearCurrentInputsOnly(letter);
-      box.textContent='Treino enviado. Campos limpos; peso anterior mantido.';
+      cloudMsg='Cargas enviadas.';
       box.className='exercise-save-status ok visible';
     }else{
       // v23: sem confirmacao da nuvem, o treino vai para a fila e e reenviado sozinho.
@@ -188,10 +242,21 @@
       var queuedRows=dataRows.map(function(r){return Object.assign({created_at:stamp},r);});
       var queued=!!(window.TRI_OUTBOX && window.TRI_OUTBOX.enqueue(TABLE,queuedRows,'Academia '+letter));
       addToHistory(queuedRows.map(function(r){return Object.assign({local:true,queued:queued},r);}));
-      clearCurrentInputsOnly(letter);
-      box.textContent=queued ? 'A nuvem não respondeu. Treino guardado no celular e enviado sozinho quando a conexão voltar. Peso anterior mantido.' : 'Treino salvo apenas no celular. Peso anterior mantido.';
+      cloudMsg=queued ? 'A nuvem não respondeu: cargas guardadas no celular e enviadas sozinhas quando a conexão voltar.' : 'Cargas salvas apenas no celular.';
       box.className='exercise-save-status warn visible';
     }
+    // v24: marca no checklist da semana, com a data real do treino.
+    var mark='';
+    if(gym()){
+      var elapsed=startedAt[letter] ? Math.round((Date.now()-startedAt[letter])/60000) : 0;
+      var res2=await gym().record(letter,{date:dateIso, elapsed:elapsed, rpe:rpe.v, knee:knee.v, exercicios:dataRows.length});
+      mark = res2 ? ' '+res2.message : ' Sem treino de academia no checklist desta semana; ficou só no histórico de cargas.';
+    }
+    clearCurrentInputsOnly(letter);
+    ['rpe','knee'].forEach(function(k){var el=document.querySelector('[data-gym-'+k+'="'+letter+'"]'); if(el) el.value='';});
+    startedAt[letter]=Date.now();
+    box.innerHTML=cloudMsg+mark+'<br><button type="button" class="gym-go-today" data-gym-go-today="1">Ver checklist da semana</button>';
+    var tl=document.querySelector('[data-gym-target="'+letter+'"]'); if(tl) tl.innerHTML=targetLine(letter, dateIso);
     renderDashboard();
     btn.disabled=false; btn.textContent='Concluir treino e enviar';
   }
@@ -199,10 +264,12 @@
   document.addEventListener('click',function(e){
     var open=e.target.closest('[data-open-v19]'); if(open){detail(open.getAttribute('data-open-v19')); return;}
     if(e.target.closest('[data-back-v19]')){home(); return;}
+    if(e.target.closest('[data-gym-go-today]')){ if(gym()) gym().goToday(); return; }
     var completeBtn=e.target.closest('[data-complete-v19]'); if(completeBtn){complete(completeBtn.getAttribute('data-complete-v19'),completeBtn); return;}
   });
   document.addEventListener('change',function(e){
     if(e.target.matches('[data-check-ex]')){var k=e.target.getAttribute('data-check-ex'); var cardEl=e.target.closest('.exercise-card'); var st=cardEl?cardEl.querySelector('.exercise-status'):null; state.gymDone[k]=e.target.checked; save(); if(cardEl){cardEl.classList.toggle('done',e.target.checked); if(st) st.textContent=e.target.checked?'Feito':'Em aberto';} return;}
+    if(e.target.matches('[data-gym-date]')){var l=e.target.getAttribute('data-gym-date'); var tl=document.querySelector('[data-gym-target="'+l+'"]'); if(tl) tl.innerHTML=targetLine(l, currentDate(l)); return;}
     if(e.target.matches('[data-ex-key][data-field]')){setDraft(e.target.getAttribute('data-ex-key'),e.target.getAttribute('data-field'),e.target.value); return;}
   });
   document.addEventListener('blur',function(e){if(e.target && e.target.matches && e.target.matches('[data-ex-key][data-field]')) setDraft(e.target.getAttribute('data-ex-key'),e.target.getAttribute('data-field'),e.target.value);},true);
@@ -210,6 +277,8 @@
   async function boot(){
     await loadHistory();
     window.renderModalidades = home;
+    window.TRI_GYM_OPEN = detail;
+    finishStyles();
     home();
   }
   setTimeout(boot,250);
