@@ -121,9 +121,10 @@
       box.innerHTML = '<div class="card"><h2>Evolução de cargas</h2><p class="muted">'+msg+'</p></div>';
       return;
     }
-    var a = analyse(cache.rows);
+    var periodo = window.TRI_PAINEL ? window.TRI_PAINEL.label() : '';
+    var a = analyse(window.TRI_PAINEL ? cache.rows.filter(function(r){ return window.TRI_PAINEL.semanaOk(num(r.semana)); }) : cache.rows);
     if(!a.list.length){
-      box.innerHTML = '<div class="card"><h2>Evolução de cargas</h2><p class="muted">Ainda não há exercícios com peso registrado.</p></div>';
+      box.innerHTML = '<div class="card"><h2>Evolução de cargas</h2><p class="muted">Nenhum exercício com peso registrado'+(periodo?' no período ('+esc(periodo)+')':'')+'.</p></div>';
       return;
     }
     if(!selectedKey || !a.list.some(function(e){return e.key===selectedKey;})){
@@ -151,7 +152,7 @@
 
     box.innerHTML =
       '<div class="card cg-head"><div class="section-head"><div><h2>Evolução de cargas</h2>'+
-        '<p class="muted">Maior peso por semana, direto dos registros da academia na nuvem.</p></div>'+
+        '<p class="muted">Maior peso por semana, direto dos registros da academia na nuvem.'+(periodo?' Período: '+esc(periodo)+'.':'')+'</p></div>'+
         '<button class="linkbtn" id="cgReload">atualizar</button></div></div>'+
       '<div class="dashboard-grid cg-kpis">'+kpis+'</div>'+
       '<div class="card"><div class="cg-title"><h2>Carga por exercício</h2><select id="cgSelect">'+options+'</select></div>'+

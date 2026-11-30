@@ -1,5 +1,5 @@
 APP TRIATHLON PENHA 2027 - INSTALAÇÃO
-Versão atual: v21 (12/11/2026) - Evolução de cargas + novo banco de dados
+Versão atual: v30 (30/11/2026) - Dashboard com filtros e análises
 
 Este pacote é um app web mobile/PWA. Ele abre no navegador do celular e pode ser instalado na tela inicial.
 
@@ -29,6 +29,17 @@ BANCO DE DADOS (SUPABASE)
 ONDE OS DADOS FICAM
 - Checklist, controle semanal e cargas são salvos no celular e enviados para o Supabase.
 - O resumo semanal só vai para a nuvem ao tocar em "Salvar controle da semana" (aba Controle).
+
+DASHBOARD COM FILTROS (v30) - painel-v30.js
+- Aba Dashboard ganhou 4 seções: Análise, Semana, Cargas e Treinos.
+- Filtros (valem para Análise, Cargas e Treinos): período (semana atual, últimas 4/8/12 semanas,
+  cada etapa, todo o plano ou datas escolhidas), modalidade (ou só aeróbico) e origem (relógio/manual).
+- Análise: indicadores com comparação ao período anterior, leitura automática (alertas),
+  minutos por semana por modalidade x planejado, feito x planejado por modalidade, evolução de
+  ritmo/velocidade com FC, joelho x volume de corrida, dias da semana e recordes.
+- Treinos: lista de todos os treinos (inclui os do relógio fora do checklist) com busca,
+  ordenação por coluna, botão de mapa e exportação em CSV (abre no Excel).
+- Semana em andamento: o planejado conta proporcional aos dias já passados.
 
 DASHBOARD DE CARGAS (v21)
 - Aba Dashboard > Evolução de cargas.
