@@ -109,11 +109,11 @@
     },
     {
       "Treino":"C - Manutencao e core",
-      "Exercício":"Afundo reverso curto",
+      "Exercício":"Step-up no banco baixo",
       "Séries x reps":"3 x 8 cada perna",
       "Intensidade":"RPE 6",
-      "Ponto técnico":"Passo para tras, controle e amplitude curta para poupar joelho. <br><a class='exercise-link' target='_blank' rel='noopener' href='https://support.runna.com/pt-BR/articles/6322096-tutorial-do-exercicio-de-agachamento-reverso'>Ver referencia</a>",
-      "Substituição se joelho reclamar":"TRX assistido ou split squat isometrico curto"
+      "Ponto técnico":"Banco de 20-30 cm. Pe inteiro no banco, subir empurrando pelo calcanhar, joelho alinhado com o pe e descida lenta. Forca unilateral como na corrida. <br><a class='exercise-link' target='_blank' rel='noopener' href='https://www.youtube.com/results?search_query=step+up+banco+execucao+correta'>Buscar video</a>",
+      "Substituição se joelho reclamar":"Banco mais baixo ou ponte de gluteo unilateral"
     },
     {
       "Treino":"C - Manutencao e core",
@@ -125,11 +125,11 @@
     },
     {
       "Treino":"C - Manutencao e core",
-      "Exercício":"Caminhada lateral com miniband",
-      "Séries x reps":"3 x 10-15 passos cada lado",
+      "Exercício":"Stiff unilateral com halter",
+      "Séries x reps":"3 x 8 cada perna",
       "Intensidade":"RPE 6",
-      "Ponto técnico":"Quadril para tras, joelhos alinhados e tensao constante no elastico. <br><a class='exercise-link' target='_blank' rel='noopener' href='https://meutreinoperfeito.com.br/2020/07/07/passada-lateral-com-elastico-mini-band/'>Ver referencia</a>",
-      "Substituição se joelho reclamar":"Abducao de quadril deitado ou miniband mais leve"
+      "Ponto técnico":"Joelho de apoio levemente flexionado, coluna neutra e quadril indo para tras ate sentir o posterior. Gluteo, posterior e equilibrio do quadril para a passada. <br><a class='exercise-link' target='_blank' rel='noopener' href='https://www.youtube.com/results?search_query=stiff+unilateral+halter+execucao+correta'>Buscar video</a>",
+      "Substituição se joelho reclamar":"Apoiar a mao na parede ou fazer stiff com as duas pernas"
     },
     {
       "Treino":"C - Manutencao e core",
@@ -141,11 +141,11 @@
     },
     {
       "Treino":"C - Manutencao e core",
-      "Exercício":"Farmer walk",
-      "Séries x reps":"3 x 30-40m",
+      "Exercício":"Remada unilateral com halter",
+      "Séries x reps":"3 x 10 cada lado",
       "Intensidade":"RPE 6-7",
-      "Ponto técnico":"Postura alta, costelas baixas e passos curtos; excelente para core e estabilidade. <br><a class='exercise-link' target='_blank' rel='noopener' href='https://www.military.com/video/farmers-walk'>Ver referencia</a>",
-      "Substituição se joelho reclamar":"Suitcase carry leve ou caminhada menor"
+      "Ponto técnico":"Apoio no banco, puxar o cotovelo em direcao ao quadril e tronco parado, sem girar. Costas e ombro para a bracada; core segura a rotacao. <br><a class='exercise-link' target='_blank' rel='noopener' href='https://www.youtube.com/results?search_query=remada+unilateral+halter+execucao+correta'>Buscar video</a>",
+      "Substituição se joelho reclamar":"Sem impacto no joelho; manter o apoio no banco"
     },
     {
       "Treino":"C - Manutencao e core",
