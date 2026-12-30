@@ -10,7 +10,9 @@
   var CFG = {
     A:{title:'Academia A',subtitle:'Pernas, joelho e quadril',desc:'Base para proteger joelho, melhorar corrida e sustentar o triathlon.',match:'A -',icon:'🏋️'},
     B:{title:'Academia B',subtitle:'Natação, costas e ombro',desc:'Costas, ombro, escápulas e core para melhorar a braçada.',match:'B -',icon:'🏊'},
-    C:{title:'Academia C',subtitle:'Manutenção, core e estabilidade',desc:'Controle corporal, estabilidade, core e manutenção.',match:'C -',icon:'⚡'}
+    C:{title:'Academia C',subtitle:'Manutenção, core e estabilidade',desc:'Controle corporal, estabilidade, core e manutenção.',match:'C -',icon:'⚡'},
+    // v32: treino em casa em Navegantes
+    D:{title:'Treino D em casa',subtitle:'Navegantes, sem equipamento',desc:'Peso corporal, mochila com garrafas de água, cadeira e toalha.',match:'D -',icon:'🏠'}
   };
 
   if(!state.exerciseWeights) state.exerciseWeights = {};
@@ -130,7 +132,7 @@
     var el=document.getElementById('modalidadeList'); if(!el) return;
     if(gym()) gym().clearContext();
     el.innerHTML='<section class="v9-training-shell"><div class="v9-head card"><p class="eyebrow">Treinos de academia</p><h2>Escolha o treino</h2><p class="muted">Ao concluir, o treino é marcado sozinho no checklist da semana, com a data em que você treinou.</p></div><div class="training-home-grid">'+
-      ['A','B','C'].map(function(l){var c=CFG[l]; return '<button type="button" class="training-home-card" data-open-v19="'+l+'"><div class="home-icon">'+c.icon+'</div><div><strong>'+c.title+'</strong><span>'+c.subtitle+'</span><small>'+rows(l).length+' exercícios</small></div></button>';}).join('')+
+      ['A','B','C','D'].map(function(l){var c=CFG[l]; return '<button type="button" class="training-home-card" data-open-v19="'+l+'"><div class="home-icon">'+c.icon+'</div><div><strong>'+c.title+'</strong><span>'+c.subtitle+'</span><small>'+rows(l).length+' exercícios</small></div></button>';}).join('')+
       '</div></section>';
   }
 
