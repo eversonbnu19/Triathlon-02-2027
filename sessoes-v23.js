@@ -86,6 +86,7 @@
     if(/a\s*\/\s*b/.test(t)) return ['A', 'B'];
     if(/academia a\b/.test(t)) return ['A'];
     if(/academia b\b/.test(t)) return ['B'];
+    if(/em casa|sem equipamento/.test(t)) return ['D']; // v32: Navegantes
     return ['C'];
   }
   function partsOf(s){ return (s && s.dados_json && s.dados_json.partes && typeof s.dados_json.partes === 'object') ? s.dados_json.partes : null; }
